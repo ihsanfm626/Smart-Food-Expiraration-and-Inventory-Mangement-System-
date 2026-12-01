@@ -84,6 +84,30 @@ class GuiIntegrationTest {
         assertEquals(2, fixture.previewCalls.get()); assertTrue(fixture.errors.isEmpty());
     }
 
+    @Test void saleQuantitySpinnerAndControlsRemainEditableAfterRefresh() throws Exception {
+        GuiFixtures fixture = new GuiFixtures();
+        AtomicReference<StockPanel> reference = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> { var panel = new StockPanel(fixture.context); reference.set(panel); panel.refresh(); });
+        waitIdle(fixture.context);
+        SwingUtilities.invokeAndWait(() -> {
+            JSpinner saleSpinner = components(reference.get(), JSpinner.class).get(1);
+            assertTrue(saleSpinner.isEnabled());
+            var textField = ((JSpinner.DefaultEditor) saleSpinner.getEditor()).getTextField();
+            assertTrue(textField.isEnabled());
+            assertTrue(textField.isEditable());
+            for (Component child : saleSpinner.getComponents()) {
+                assertTrue(child.isEnabled());
+            }
+            textField.setText("3");
+            button(reference.get(), "previewSale").doClick();
+        });
+        waitIdle(fixture.context);
+        SwingUtilities.invokeAndWait(() -> {
+            assertTrue(button(reference.get(), "confirmSale").isEnabled());
+            assertEquals(3, UiSupport.quantity(components(reference.get(), JSpinner.class).get(1)));
+        });
+    }
+
     @Test void emptyStateAllPanelsLoadWithoutDatabase() throws Exception {
         var session = new id.ac.unsil.freshstock.controller.AdminSession();
         GuiFixtures fixture = new GuiFixtures();
@@ -227,6 +251,123 @@ class GuiIntegrationTest {
             assertInstanceOf(PackagedFood.class, fixture.createdProduct.get()); assertEquals(new BigDecimal("15000"), fixture.createdProduct.get().getSellingPrice());
             SwingUtilities.invokeAndWait(() -> assertFalse(dialog.isShowing()));
         } finally { SwingUtilities.invokeAndWait(dialog::dispose); }
+    }
+
+    @Test void tablePreservesSortingAndColumnWidthsAcrossRefresh() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            DataTable<Integer> table = new DataTable<Integer>("Angka", "Label").widths(85, 220);
+            table.setRows(List.of(20, 3), value -> new Object[]{value, "Item " + value});
+            table.table().getRowSorter().toggleSortOrder(0);
+            var beforeKeys = List.copyOf(table.table().getRowSorter().getSortKeys());
+            table.setRows(List.of(30, 5, 12), value -> new Object[]{value, "Item " + value});
+            assertEquals(beforeKeys, table.table().getRowSorter().getSortKeys());
+            assertEquals(85, table.table().getColumnModel().getColumn(0).getPreferredWidth());
+            assertEquals(220, table.table().getColumnModel().getColumn(1).getPreferredWidth());
+        });
+    }
+
+    @Test void smartRiskTableMatchesPotentialLossEvenWhenStatusFiltered() throws Exception {
+        GuiFixtures fixture = new GuiFixtures();
+        var session = new id.ac.unsil.freshstock.controller.AdminSession();
+        var admin = new Admin(1, "gui-test", "in-memory-test-hash");
+        var auth = new id.ac.unsil.freshstock.controller.AuthController(new AuthService() {
+            @Override public java.util.Optional<Admin> login(String name, String password) { return java.util.Optional.of(admin); }
+        }, session);
+        auth.login("gui-test", "memory-only");
+        var inventory = new id.ac.unsil.freshstock.controller.InventoryController(session) {
+            @Override public ControllerResult<SmartInventoryService.SmartView> loadSmartInventory(Long id, BatchStatus status) {
+                var full = fixture.smart.summarize(List.of(fixture.product), List.of(fixture.batch), fixture.today);
+                var filtered = fixture.smart.describe(fixture.smart.filter(List.of(fixture.batch), id, status, fixture.today), fixture.today);
+                return ControllerResult.success(new SmartInventoryService.SmartView(
+                        full.date(), filtered, full.prioritized(), full.nearExpiry(), full.expired(),
+                        full.quarantined(), full.restock(), full.physicalStock(), full.sellableStock(), full.potentialLoss()));
+            }
+        };
+        UiContext context = new UiContext(auth, fixture.products, inventory, (owner, msg) -> fixture.errors.add(msg));
+        AtomicReference<SmartInventoryPanel> ref = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            SmartInventoryPanel panel = new SmartInventoryPanel(context);
+            ref.set(panel);
+            components(panel, JComboBox.class).get(1).setSelectedItem(
+                    components(panel, JComboBox.class).get(1).getItemAt(BatchStatus.AMAN.ordinal() + 1));
+            panel.refresh();
+        });
+        waitIdle(context);
+        SwingUtilities.invokeAndWait(() -> {
+            List<JTable> tables = components(ref.get(), JTable.class);
+            JTable riskTable = tables.get(3);
+            assertEquals(1, riskTable.getRowCount());
+            assertTrue(components(ref.get(), JLabel.class).stream().anyMatch(l -> l.getText().contains("48.000")));
+        });
+    }
+
+    @Test void loginRetryRemainsVisibleWithinMinimumWindowSize() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "Memerlukan desktop Swing");
+        GuiFixtures fixture = new GuiFixtures();
+        fixture.auth.logout();
+        AtomicReference<LoginFrame> ref = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            LoginFrame frame = new LoginFrame(fixture.context, () -> { },
+                    () -> ControllerResult.failure(ControllerResult.Code.VALIDATION_ERROR,
+                            "FRESHSTOCK_ADMIN_PASSWORD wajib diisi pada environment sebelum menjalankan aplikasi."));
+            frame.setSize(420, 500);
+            ref.set(frame);
+            frame.setVisible(true);
+            frame.initializeAdministrator();
+        });
+        try {
+            waitIdle(fixture.context);
+            SwingUtilities.invokeAndWait(() -> {
+                var retry = button(ref.get(), "retry");
+                assertTrue(retry.isVisible());
+                assertTrue(retry.getHeight() >= 24);
+                snapshot(ref.get(), "Login-error-minimum.png");
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(() -> ref.get().dispose());
+        }
+    }
+
+    @Test void interactiveSetupModeCreatesFirstAdminWithoutEnvironment() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "Memerlukan desktop Swing");
+        GuiFixtures fixture = new GuiFixtures();
+        fixture.auth.logout();
+        AtomicBoolean routed = new AtomicBoolean();
+        AtomicReference<LoginFrame> ref = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            LoginFrame frame = new LoginFrame(fixture.context, () -> routed.set(true),
+                    () -> ControllerResult.failure(ControllerResult.Code.VALIDATION_ERROR, "FRESHSTOCK_ADMIN_PASSWORD belum diisi"),
+                    true);
+            ref.set(frame);
+            frame.setVisible(true);
+            frame.initializeAdministrator();
+        });
+        try {
+            waitIdle(fixture.context);
+            SwingUtilities.invokeAndWait(() -> {
+                var frame = ref.get();
+                var create = button(frame, "createAdmin");
+                assertTrue(create.isShowing());
+                snapshot(frame, "Login-setup.png");
+                var setupPass = components(frame, JPasswordField.class).stream()
+                        .filter(f -> "setupPassword".equals(f.getName())).findFirst().orElseThrow();
+                var setupConfirm = components(frame, JPasswordField.class).stream()
+                        .filter(f -> "setupConfirm".equals(f.getName())).findFirst().orElseThrow();
+                setupPass.setText("rahasia123");
+                setupConfirm.setText("berbeda");
+                create.doClick();
+                assertEquals(1, fixture.errors.size());
+                setupConfirm.setText("rahasia123");
+                create.doClick();
+            });
+            waitIdle(fixture.context);
+            SwingUtilities.invokeAndWait(() -> {
+                assertTrue(routed.get());
+                assertEquals("admin", fixture.auth.currentAdmin().orElseThrow().username());
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(() -> ref.get().dispose());
+        }
     }
 
     private static AbstractButton textButton(Container owner, String text) {
