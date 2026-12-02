@@ -75,11 +75,43 @@ public class AuthService {
         if (password == null || password.isBlank()) {
             throw new ValidationException("FRESHSTOCK_ADMIN_PASSWORD wajib diisi untuk akun administrator pertama.");
         }
+        createAdmin(connection, "admin", password);
+        return true;
+    }
+
+    /**
+     * Membuat akun administrator pertama lewat UI jika tabel admins masih kosong.
+     * Ditolak jika sudah ada akun sehingga tidak membuka pendaftaran publik.
+     */
+    public Admin setupFirstAdmin(String username, String password) {
+        return new JdbcTransaction().execute(connection -> setupFirstAdmin(connection, username, password));
+    }
+
+    Admin setupFirstAdmin(Connection connection, String username, String password) {
+        JdbcTransaction.requireActive(connection);
+        if (adminRepository.existsAny(connection)) {
+            throw new ValidationException("Akun administrator sudah tersedia. Silakan masuk menggunakan akun yang ada.");
+        }
+        return createAdmin(connection, username, password);
+    }
+
+    private Admin createAdmin(Connection connection, String username, String password) {
+        if (username == null || username.isBlank()) {
+            throw new ValidationException("Username wajib diisi.");
+        }
+        String normalizedUsername = username.strip();
+        if (normalizedUsername.length() > 50) {
+            throw new ValidationException("Username maksimal 50 karakter.");
+        }
+        if (password == null || password.isBlank()) {
+            throw new ValidationException("Password wajib diisi.");
+        }
         char[] characters = password.toCharArray();
         try {
             String hash = passwordHasher.hash(characters);
-            adminRepository.insert(connection, new Admin("admin", hash));
-            return true;
+            Admin candidate = new Admin(normalizedUsername, hash);
+            long id = adminRepository.insert(connection, candidate);
+            return new Admin(id, candidate.getUsername(), hash);
         } finally {
             Arrays.fill(characters, '\0');
         }

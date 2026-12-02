@@ -17,21 +17,19 @@ public class AuthController extends ControllerSupport {
         this.auth = Objects.requireNonNull(auth);
     }
 
-    public ControllerResult<AdminSession.SessionAdmin> login(String username, String password) {
+
+    public ControllerResult<AdminSession.SessionAdmin> setupFirstAdmin(String username, String password) {
         long attempt = session.beginLogin();
         ControllerResult<AdminSession.SessionAdmin> result = execute(() -> {
             if (username == null || username.isBlank() || password == null || password.isBlank()) {
                 throw new ValidationException("Username dan password wajib diisi.");
             }
-            var admin = auth.login(username, password);
-            if (admin.isEmpty() || !session.completeLogin(attempt, admin.get())) { return null; }
+            var created = auth.setupFirstAdmin(username, password);
+            if (!session.completeLogin(attempt, created)) { return null; }
             return session.currentAdmin().orElse(null);
         });
         if (!session.isAttemptCurrent(attempt)) {
-            return ControllerResult.failure(ControllerResult.Code.AUTH_REQUIRED, "Proses login dibatalkan karena sesi berubah.");
-        }
-        if (result.success() && result.data() == null) {
-            return ControllerResult.failure(ControllerResult.Code.AUTH_FAILED, "Username atau password salah.");
+            return ControllerResult.failure(ControllerResult.Code.AUTH_REQUIRED, "Proses setup dibatalkan karena sesi berubah.");
         }
         return result;
     }
