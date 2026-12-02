@@ -231,6 +231,17 @@ class ControllerTest {
                 () -> new ControllerResult<>(false, "data", DATA_ERROR, "Error"));
     }
 
+    @Test void setupFirstAdminAuthenticatesSessionAndValidatesInput() {
+        assertEquals(VALIDATION_ERROR, authentication.setupFirstAdmin(" ", secret).code());
+        assertEquals(VALIDATION_ERROR, authentication.setupFirstAdmin("admin", " ").code());
+        var created = authentication.setupFirstAdmin("pengelola", secret);
+        assertTrue(created.success());
+        assertEquals("pengelola", created.data().username());
+        assertEquals("pengelola", authentication.currentAdmin().orElseThrow().username());
+        auth.setupFailure = new ValidationException("Akun administrator sudah tersedia.");
+        assertEquals(VALIDATION_ERROR, authentication.setupFirstAdmin("lain", secret).code());
+    }
+
     private void login() { assertTrue(authentication.login("admin", secret).success()); }
 
     private static void await(CountDownLatch latch) {
@@ -247,10 +258,14 @@ class ControllerTest {
     }
 
     private final class FakeAuth extends AuthService {
-        private int calls; private RuntimeException failure; private Runnable onLogin = () -> { };
+        private int calls; private RuntimeException failure; private RuntimeException setupFailure; private Runnable onLogin = () -> { };
         @Override public Optional<Admin> login(String username, String password) {
             calls++; onLogin.run(); if (failure != null) { throw failure; }
             return "admin".equals(username) && secret.equals(password) ? Optional.of(admin) : Optional.empty();
+        }
+        @Override public Admin setupFirstAdmin(String username, String password) {
+            if (setupFailure != null) { throw setupFailure; }
+            return new Admin(42, username.strip(), "MEMORY_ONLY_HASH");
         }
     }
 
