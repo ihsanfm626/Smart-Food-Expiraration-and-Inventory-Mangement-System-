@@ -1,0 +1,56 @@
+# Java and Maven build output
+target/
+*.class
+*.jar
+*.war
+*.ear
+*.log
+hs_err_pid*
+replay_pid*
+.classpath
+.project
+.settings/
+
+# NetBeans local metadata and Ant output
+nbproject/private/
+nbactions-*.xml
+nb-configuration.xml
+build/
+dist/
+
+# VS Code local workspace settings
+.vscode/
+*.code-workspace
+
+# Other IDE and editor local files
+.idea/
+*.iml
+*.swp
+*.swo
+*~
+
+# Local configuration and credentials (never store real secrets)
+.env
+.env.*
+!.env.example
+*.local
+*.local.*
+application-local.properties
+database.properties
+db.properties
+config.properties
+credentials*
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+.aws/
+.m2/
+.maven-cache/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
