@@ -28,6 +28,7 @@ final class GuiFixtures {
     final SmartInventoryService smart = new SmartInventoryService();
     final AuthController auth = new AuthController(new AuthService() {
         @Override public Optional<Admin> login(String name, String password) { return Optional.of(new Admin(1, "gui-test", "in-memory-test-hash")); }
+        @Override public Admin setupFirstAdmin(String name, String password) { return new Admin(1, name.strip(), "in-memory-test-hash"); }
     }, session);
     final ProductController products = new ProductController(session) {
         @Override public ControllerResult<List<FoodProduct>> loadProducts() { return ControllerResult.success(List.of(product)); }
