@@ -146,6 +146,18 @@ class AuthServiceTest {
         assertTrue(service.initializeAdmin(transactionConnection(false, false)));
     }
 
+    @Test
+    void setupFirstAdminCreatesHashedAccountOnlyWhenEmpty() {
+        AuthService service = new AuthService(repository, hasher, () -> null);
+        Admin created = service.setupFirstAdmin(transactionConnection(false, false), " pengelola ", fixturePassword);
+        assertEquals("pengelola", created.getUsername());
+        assertTrue(hasher.verify(fixturePassword.toCharArray(), repository.stored.getPasswordHash()));
+        assertTrue(service.login("pengelola", fixturePassword).isPresent());
+        assertThrows(ValidationException.class,
+                () -> service.setupFirstAdmin(transactionConnection(false, false), "kedua", fixturePassword));
+        assertEquals(1, repository.insertCalls);
+    }
+
     private static Connection transactionConnection(boolean autoCommit, boolean closed) {
         return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(), new Class<?>[]{Connection.class},
                 (proxy, method, args) -> switch (method.getName()) {
