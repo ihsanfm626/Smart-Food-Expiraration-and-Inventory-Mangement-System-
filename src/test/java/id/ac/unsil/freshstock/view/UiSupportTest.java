@@ -22,4 +22,19 @@ class UiSupportTest {
     @Test void productSelectionCannotBeEmpty() throws Exception {
         SwingUtilities.invokeAndWait(() -> assertThrows(ValidationException.class, () -> UiSupport.product(new javax.swing.JComboBox<>())));
     }
+    @Test void spinnerRejectsDecimalCommaTextAndOutOfBoundsInput() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var spinner = UiSupport.quantitySpinner();
+            var editor = ((javax.swing.JSpinner.DefaultEditor) spinner.getEditor()).getTextField();
+            for (String invalid : new String[]{"1.5", "1,5", "1abc", "", "-2", "0", "2147483648"}) {
+                editor.setText(invalid);
+                assertThrows(ValidationException.class, () -> UiSupport.quantity(spinner), "Harus menolak: " + invalid);
+            }
+            editor.setText(" 25 ");
+            assertEquals(25, UiSupport.quantity(spinner));
+            var stock = UiSupport.stockSpinner(0);
+            ((javax.swing.JSpinner.DefaultEditor) stock.getEditor()).getTextField().setText("0");
+            assertEquals(0, UiSupport.quantity(stock));
+        });
+    }
 }

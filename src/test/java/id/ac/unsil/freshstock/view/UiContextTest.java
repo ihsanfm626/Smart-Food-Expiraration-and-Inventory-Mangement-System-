@@ -67,4 +67,60 @@ class UiContextTest {
         SwingUtilities.invokeAndWait(() -> fixture.context.run(new JPanel(), new JLabel(), () -> { throw new IllegalStateException("private-details"); }, value -> fail("Tidak boleh sukses")));
         assertTrue(done.await(5, TimeUnit.SECONDS)); assertEquals(1, fixture.errors.size()); assertFalse(fixture.errors.getFirst().contains("private-details"));
     }
+
+    @Test void callbackExceptionUpdatesStatusAndNotifiesErrorHandler() throws Exception {
+        GuiFixtures fixture = new GuiFixtures(); CountDownLatch done = new CountDownLatch(1);
+        JLabel status = new JLabel();
+        fixture.context.setBusyChanged(() -> { if (!fixture.context.isBusy()) { SwingUtilities.invokeLater(done::countDown); } });
+        SwingUtilities.invokeAndWait(() -> fixture.context.run(new JPanel(), status, () -> ControllerResult.success("ok"),
+                value -> { throw new IllegalStateException("ui-render-failure"); }));
+        assertTrue(done.await(5, TimeUnit.SECONDS));
+        SwingUtilities.invokeAndWait(() -> {
+            assertEquals(1, fixture.errors.size());
+            assertFalse(fixture.errors.getFirst().contains("ui-render-failure"));
+            assertNotEquals("Data siap.", status.getText());
+            assertEquals(UiSupport.DANGER, status.getForeground());
+        });
+    }
+
+    @Test void scheduledRefreshRunsAfterCurrentBusyTaskCompletes() throws Exception {
+        GuiFixtures fixture = new GuiFixtures(); CountDownLatch release = new CountDownLatch(1), secondDone = new CountDownLatch(1);
+        JPanel owner = new JPanel(); JLabel status = new JLabel(); AtomicInteger refreshes = new AtomicInteger();
+        SwingUtilities.invokeAndWait(() -> {
+            fixture.context.run(owner, status, () -> {
+                try { assertTrue(release.await(5, TimeUnit.SECONDS)); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+                return ControllerResult.success("first");
+            }, value -> { });
+            fixture.context.scheduleRefresh(owner, () -> { refreshes.incrementAndGet(); secondDone.countDown(); });
+        });
+        release.countDown();
+        assertTrue(secondDone.await(5, TimeUnit.SECONDS));
+        assertEquals(1, refreshes.get());
+    }
+
+    @Test void compositeSpinnerAndComboChildrenStayEnabledAfterBackgroundRun() throws Exception {
+        GuiFixtures fixture = new GuiFixtures();
+        CountDownLatch done = new CountDownLatch(1);
+        JPanel owner = new JPanel();
+        JSpinner spinner = UiSupport.quantitySpinner();
+        JComboBox<String> combo = new JComboBox<>(new String[]{"A", "B"});
+        owner.add(spinner);
+        owner.add(combo);
+        JLabel status = new JLabel();
+        fixture.context.setBusyChanged(() -> { if (!fixture.context.isBusy()) { SwingUtilities.invokeLater(done::countDown); } });
+        SwingUtilities.invokeAndWait(() -> fixture.context.run(owner, status, () -> ControllerResult.success("ok"), value -> { }));
+        assertTrue(done.await(5, TimeUnit.SECONDS));
+        SwingUtilities.invokeAndWait(() -> {
+            assertTrue(spinner.isEnabled());
+            var editorField = ((JSpinner.DefaultEditor) spinner.getEditor()).getTextField();
+            assertTrue(editorField.isEnabled(), "Text field internal JSpinner harus tetap aktif");
+            for (var child : spinner.getComponents()) {
+                assertTrue(child.isEnabled(), "Tombol/editor internal JSpinner harus tetap aktif");
+            }
+            assertTrue(combo.isEnabled());
+            for (var child : combo.getComponents()) {
+                assertTrue(child.isEnabled(), "Tombol panah JComboBox harus tetap aktif");
+            }
+        });
+    }
 }
