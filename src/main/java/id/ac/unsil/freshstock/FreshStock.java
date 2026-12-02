@@ -46,7 +46,7 @@ public final class FreshStock {
 
         void showLogin(boolean prepare) {
             context.nextGeneration(); if (current != null) { current.dispose(); }
-            LoginFrame login = new LoginFrame(context, this::showMain, prepare ? initialize : () -> ControllerResult.success(null));
+            LoginFrame login = new LoginFrame(context, this::showMain, prepare ? initialize : () -> ControllerResult.success(null), prepare);
             current = login; login.setVisible(true); login.initializeAdministrator();
         }
 
