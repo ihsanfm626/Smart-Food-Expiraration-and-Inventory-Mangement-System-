@@ -46,6 +46,15 @@ public final class UiContext {
         catch (IllegalArgumentException | id.ac.unsil.freshstock.exception.ValidationException exception) { error(owner, exception.getMessage()); }
     }
 
+    public void scheduleRefresh(JComponent owner, Runnable refreshAction) {
+        if (!SwingUtilities.isEventDispatchThread()) { throw new IllegalStateException("Mulai pekerjaan GUI pada EDT."); }
+        if (Boolean.TRUE.equals(owner.getClientProperty("freshstock.busy"))) {
+            owner.putClientProperty("freshstock.pendingRefresh", refreshAction);
+            return;
+        }
+        refreshAction.run();
+    }
+
     public <T> void run(JComponent owner, JLabel status, Supplier<ControllerResult<T>> operation, Consumer<T> success) {
         run(owner, status, operation, success, () -> { });
     }
@@ -63,7 +72,7 @@ public final class UiContext {
             @Override protected void done() {
                 states.forEach(Component::setEnabled); owner.putClientProperty("freshstock.busy", false);
                 owner.setCursor(Cursor.getDefaultCursor()); activeTasks--; busyChanged.run();
-                if (taskGeneration != generation) { return; }
+                if (taskGeneration != generation) { owner.putClientProperty("freshstock.pendingRefresh", null); return; }
                 ControllerResult<T> result;
                 try { result = get(); }
                 catch (InterruptedException exception) {
@@ -71,19 +80,44 @@ public final class UiContext {
                 } catch (ExecutionException | java.util.concurrent.CancellationException exception) {
                     result = ControllerResult.failure(ControllerResult.Code.OPERATION_FAILED, "Operasi belum berhasil. Silakan coba kembali.");
                 }
-                if (result.success()) { status.setForeground(UiSupport.MUTED); status.setText("Data siap."); success.accept(result.data()); }
-                else {
-                    status.setForeground(UiSupport.DANGER); status.setText(result.message()); failure.run();
+                if (result.success()) {
+                    try {
+                        status.setForeground(UiSupport.MUTED); status.setText("Data siap.");
+                        success.accept(result.data());
+                    } catch (RuntimeException callbackFailure) {
+                        status.setForeground(UiSupport.DANGER);
+                        status.setText("Gagal memperbarui tampilan. Muat ulang halaman.");
+                        error(owner, "Terjadi kesalahan saat menampilkan data. Silakan muat ulang halaman.");
+                    }
+                } else {
+                    status.setForeground(UiSupport.DANGER); status.setText(result.message());
+                    try { failure.run(); } catch (RuntimeException ignored) { /* Pastikan error utama tetap tampil. */ }
                     if (result.code() == ControllerResult.Code.AUTH_REQUIRED) { sessionExpired.run(); }
                     else { error(owner, result.message()); }
+                }
+                Object pending = owner.getClientProperty("freshstock.pendingRefresh");
+                if (pending instanceof Runnable nextRefresh) {
+                    owner.putClientProperty("freshstock.pendingRefresh", null);
+                    SwingUtilities.invokeLater(nextRefresh);
                 }
             }
         }.execute();
     }
 
     private static void disable(Component component, Map<Component, Boolean> states) {
-        states.put(component, component.isEnabled()); component.setEnabled(false);
-        if (component instanceof Container container) { for (Component child : container.getComponents()) { disable(child, states); } }
+        captureStates(component, states);
+        states.keySet().forEach(target -> target.setEnabled(false));
+    }
+
+    private static void captureStates(Component component, Map<Component, Boolean> states) {
+        states.put(component, component.isEnabled());
+        // Kontrol komposit mengelola komponen internalnya sendiri lewat setEnabled().
+        if (component instanceof JSpinner || component instanceof JComboBox<?> || component instanceof JScrollBar) {
+            return;
+        }
+        if (component instanceof Container container) {
+            for (Component child : container.getComponents()) { captureStates(child, states); }
+        }
     }
 
     public static <T> ControllerResult<T> failure(ControllerResult<?> result) { return ControllerResult.failure(result.code(), result.message()); }
