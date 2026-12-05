@@ -214,3 +214,31 @@ Harness dapat dikompilasi ulang dengan `javac --release 23 -encoding UTF-8 -Xlin
 5. Setelah perbaikan, jalankan kasus tulis/konkurensi/rollback end-to-end pada fixture terisolasi sesuai pedoman proyek, dengan snapshot/pembersihan terverifikasi. Jangan menganggap hasil audit read-only sebagai pengganti tahap tersebut.
 
 Tidak ada perbaikan aplikasi yang diterapkan dalam Prompt 12R-A.
+
+---
+
+## Status Pembaruan & Verifikasi Ulang (5 Desember 2026)
+
+Seluruh **14 temuan (`A01`–`A14`)** di atas kini telah ditangani pada tahap perbaikan berikutnya dan diverifikasi ulang:
+
+| ID | Status | Ringkasan Perbaikan |
+|---|---|---|
+| A01 | Selesai | `UiSupport.quantity(JSpinner)` memvalidasi bilangan bulat penuh dari editor teks dan menolak desimal/huruf/overflow. |
+| A02 | Selesai | `StockPanel` menampilkan banner & dialog tanda terima ID/nominal sebelum memanggil `refresh()`. |
+| A03 | Selesai | `DataAccessException.isCommitted()` + `JdbcTransaction` menandai kegagalan `close()` setelah `commit()`, dan `ControllerSupport` menyampaikan bahwa transaksi sudah tersimpan agar tidak diulang. |
+| A04 | Selesai | `ProductPanel`, `StockPanel`, `DashboardPanel`, `SmartInventoryPanel`, dan `HistoryPanel` membersihkan cache/ringkasan saat gagal muat. |
+| A05 | Selesai | `SmartInventoryPanel` menyatukan seluruh batch berisiko sehingga rincian kerugian selalu cocok dengan total `potentialLoss`. |
+| A06 | Selesai | `LoginFrame` memakai `JScrollPane` + kartu rata atas sehingga tombol retry dan pesan error terbaca utuh pada `420×500`. |
+| A07 | Selesai | `UiContext.scheduleRefresh()` mengantrekan refresh saat sibuk dan `MainFrame` mengunci perpindahan halaman selama transaksi berjalan. |
+| A08 | Selesai | `StockPanel` menyelaraskan default penyimpanan masuk ke syarat produk, menampilkan peringatan karantina, dan meminta konfirmasi jika berbeda. |
+| A09 | Selesai | `ProductPanel` mengecek riwayat batch saat Edit untuk mengunci field terkunci (`SKU`, `Jenis`, `Syarat`) dan status aktif bila masih ada stok fisik. |
+| A10 | Selesai | `StockPanel` menampilkan estimasi/nilai disposal; `HistoryPanel` membedakan kolom non-penjualan (`"—"`) dan detail nilai pokok. |
+| A11 | Selesai | `TransactionRepository` & `TransactionDetailRepository` memuat detail/produk/admin secara batch (menghilangkan N+1 query); `DashboardPanel` membatasi tabel riwayat terbaru ke 25 baris. |
+| A12 | Selesai | `DataTable` mempertahankan `RowSorter` sort keys dan lebar kolom saat `setRows()`. |
+| A13 | Selesai | Dialog detail `HistoryPanel` memakai grid metadata `wrappingText` multi-baris. |
+| A14 | Selesai | `UiContext` membungkus callback `success`/`failure` dengan `try/catch` di EDT. |
+
+### Hasil Pengujian Terbaru (5 Desember 2026)
+- `mvn -o test -Pgui-validation` (`--release 23 -Xlint:all -Werror`): **38/38 tes View lulus**, 0 gagal/error/dilewati.
+- `mvn -o test "-Dfreshstock.integration=true"`: **160/160 tes lulus** (119 unit/GUI + 41 integrasi MySQL `freshstock_pbo`), 0 gagal/error/dilewati.
+- Pemeriksaan read-only MySQL (`AuditRerunProbe`): stok fisik `487`, stok layak jual `480`, potensi kerugian `Rp1.010.000`, konsisten di seluruh service dengan snapshot SHA-256 identik sebelum dan sesudah pembacaan.

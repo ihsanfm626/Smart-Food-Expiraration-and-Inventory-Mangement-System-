@@ -78,28 +78,46 @@ public class TransactionDetailRepository {
     }
 
     public List<TransactionDetail> findByTransactionId(Connection connection, long transactionId) {
-        String sql = "SELECT id, batch_id, quantity, unit_cost, unit_sale_price, discount_percent "
-                + "FROM transaction_details WHERE transaction_id = ? ORDER BY id";
-        List<TransactionDetail> details = new ArrayList<>();
-        Map<Long, InventoryBatch> batches = new HashMap<>();
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, transactionId);
-            try (ResultSet result = statement.executeQuery()) {
-                while (result.next()) {
-                    long batchId = result.getLong("batch_id");
-                    InventoryBatch batch = batches.get(batchId);
-                    if (batch == null) {
-                        batch = batchRepository.findById(connection, batchId)
-                                .orElseThrow(() -> new DataAccessException("Batch detail transaksi tidak ditemukan."));
-                        batches.put(batchId, batch);
-                    }
-                    details.add(mapRow(result, batch));
-                }
-            }
-            return details;
-        } catch (SQLException exception) {
-            throw new DataAccessException("Gagal mengambil detail transaksi.", exception);
+        return findByTransactionIds(connection, List.of(transactionId)).getOrDefault(transactionId, List.of());
+    }
+
+    /** Memuat detail banyak transaksi sekaligus untuk menghindari query N+1 pada riwayat. */
+    Map<Long, List<TransactionDetail>> findByTransactionIds(Connection connection, List<Long> transactionIds) {
+        Map<Long, List<TransactionDetail>> grouped = new HashMap<>();
+        if (transactionIds == null || transactionIds.isEmpty()) {
+            return grouped;
         }
+        Map<Long, InventoryBatch> batches = new HashMap<>();
+        for (InventoryBatch batch : batchRepository.findAll(connection)) {
+            batches.put(batch.getId(), batch);
+        }
+        for (int start = 0; start < transactionIds.size(); start += 500) {
+            List<Long> chunk = transactionIds.subList(start, Math.min(transactionIds.size(), start + 500));
+            String placeholders = String.join(", ", java.util.Collections.nCopies(chunk.size(), "?"));
+            String sql = "SELECT id, transaction_id, batch_id, quantity, unit_cost, unit_sale_price, discount_percent "
+                    + "FROM transaction_details WHERE transaction_id IN (" + placeholders + ") ORDER BY transaction_id, id";
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                for (int index = 0; index < chunk.size(); index++) {
+                    statement.setLong(index + 1, chunk.get(index));
+                }
+                try (ResultSet result = statement.executeQuery()) {
+                    while (result.next()) {
+                        long txId = result.getLong("transaction_id");
+                        long batchId = result.getLong("batch_id");
+                        InventoryBatch batch = batches.get(batchId);
+                        if (batch == null) {
+                            batch = batchRepository.findById(connection, batchId)
+                                    .orElseThrow(() -> new DataAccessException("Batch detail transaksi tidak ditemukan."));
+                            batches.put(batchId, batch);
+                        }
+                        grouped.computeIfAbsent(txId, ignored -> new ArrayList<>()).add(mapRow(result, batch));
+                    }
+                }
+            } catch (SQLException exception) {
+                throw new DataAccessException("Gagal mengambil detail transaksi.", exception);
+            }
+        }
+        return grouped;
     }
 
     private TransactionDetail mapRow(ResultSet result, InventoryBatch batch) throws SQLException {

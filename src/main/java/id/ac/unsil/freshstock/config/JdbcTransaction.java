@@ -39,11 +39,13 @@ public final class JdbcTransaction {
      */
     public <T> T execute(Work<T> work) {
         Objects.requireNonNull(work, "Pekerjaan transaksi wajib diisi.");
+        boolean committed = false;
         try (Connection connection = connectionProvider.open()) {
             connection.setAutoCommit(false);
             try {
                 T result = work.run(connection);
                 connection.commit();
+                committed = true;
                 return result;
             } catch (SQLException | RuntimeException | Error failure) {
                 try {
@@ -54,6 +56,11 @@ public final class JdbcTransaction {
                 throw failure;
             }
         } catch (SQLException exception) {
+            if (committed) {
+                throw new DataAccessException(
+                        "Transaksi sudah tersimpan (commit), tetapi penutupan koneksi database gagal.",
+                        exception, true);
+            }
             throw new DataAccessException("Gagal membuka, menyelesaikan, atau menutup transaksi JDBC.", exception);
         }
     }

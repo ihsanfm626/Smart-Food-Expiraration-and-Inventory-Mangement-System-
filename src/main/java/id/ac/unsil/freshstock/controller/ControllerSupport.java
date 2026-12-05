@@ -32,7 +32,10 @@ abstract class ControllerSupport {
             return ControllerResult.failure(VALIDATION_ERROR,
                     message == null || message.isBlank() ? "Input tidak valid." : message);
         } catch (DataAccessException exception) {
-            return ControllerResult.failure(DATA_ERROR, "Operasi database gagal. Periksa koneksi lalu coba kembali.");
+            String message = exception.isCommitted()
+                    ? "Transaksi sudah tersimpan di database, tetapi koneksi gagal ditutup. Muat ulang data dan periksa riwayat sebelum mencoba lagi."
+                    : "Operasi database gagal. Periksa koneksi lalu coba kembali.";
+            return ControllerResult.failure(DATA_ERROR, message);
         } catch (IllegalArgumentException exception) {
             return ControllerResult.failure(VALIDATION_ERROR, "Format input tidak valid.");
         } catch (RuntimeException exception) {
