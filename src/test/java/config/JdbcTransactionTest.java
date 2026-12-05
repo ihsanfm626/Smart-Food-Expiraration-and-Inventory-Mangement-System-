@@ -116,6 +116,7 @@ class JdbcTransactionTest {
         DataAccessException error = assertThrows(DataAccessException.class,
                 () -> new JdbcTransaction(() -> fake.connection).execute(connection -> null));
         assertSame(fake.closeFailure, error.getCause());
+        assertTrue(error.isCommitted());
         assertEquals(List.of("begin", "commit", "close"), fake.events);
     }
 

@@ -120,7 +120,7 @@ public final class DashboardPanel extends JPanel implements Refreshable {
                     batch.status(), batch.quantity(), batch.discountedPrice().<Object>map(amount -> amount).orElse("Tidak dapat dijual")});
             restock.setRows(view.restock(), item -> new Object[]{
                     item.sku(), item.productName(), item.sellableStock(), item.minStock(), item.targetStock(), item.recommendedQuantity()});
-            history.setRows(view.transactions(), item -> new Object[]{
+            history.setRows(view.transactions().stream().limit(25).toList(), item -> new Object[]{
                     item.createdAt(), item.type(), item.productName(), item.adminUsername(), item.quantity(),
                     item.type() == id.ac.unsil.freshstock.model.TransactionType.SALE ? item.totalSale() : "—"});
             transactions.setText("<html>Ringkasan transaksi: <b>" + view.transactionSummary().transactionCount() + "</b>  •  Total penjualan: <b>"

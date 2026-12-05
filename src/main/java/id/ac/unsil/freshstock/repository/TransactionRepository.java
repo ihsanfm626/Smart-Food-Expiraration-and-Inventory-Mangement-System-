@@ -129,7 +129,7 @@ public class TransactionRepository {
             sql.append(" AND created_at < ?");
         }
         sql.append(" ORDER BY created_at DESC, id DESC");
-        List<StockTransaction> transactions = new ArrayList<>();
+        List<HeaderRow> headers = new ArrayList<>();
         try (PreparedStatement statement = connection.prepareStatement(sql.toString())) {
             int index = 1;
             if (type != null) {
@@ -146,14 +146,53 @@ public class TransactionRepository {
             }
             try (ResultSet result = statement.executeQuery()) {
                 while (result.next()) {
-                    transactions.add(mapRow(connection, result));
+                    TransactionType rowType;
+                    try {
+                        rowType = TransactionType.valueOf(result.getString("type"));
+                    } catch (IllegalArgumentException exception) {
+                        throw new DataAccessException("Jenis transaksi database tidak dikenali.", exception);
+                    }
+                    headers.add(new HeaderRow(result.getLong("id"), result.getLong("product_id"),
+                            result.getLong("admin_id"), rowType, result.getTimestamp("created_at").toLocalDateTime()));
                 }
             }
-            return transactions;
         } catch (SQLException exception) {
             throw new DataAccessException("Gagal memfilter riwayat transaksi.", exception);
         }
+        if (headers.isEmpty()) {
+            return List.of();
+        }
+        java.util.Map<Long, FoodProduct> products = new java.util.HashMap<>();
+        for (FoodProduct item : productRepository.findAll(connection)) {
+            products.put(item.getId(), item);
+        }
+        java.util.Map<Long, Admin> admins = new java.util.HashMap<>();
+        List<Long> ids = headers.stream().map(HeaderRow::id).toList();
+        java.util.Map<Long, List<TransactionDetail>> detailsByTx = detailRepository.findByTransactionIds(connection, ids);
+        List<StockTransaction> transactions = new ArrayList<>(headers.size());
+        for (HeaderRow header : headers) {
+            FoodProduct product = products.get(header.productId());
+            if (product == null) {
+                product = productRepository.findById(connection, header.productId())
+                        .orElseThrow(() -> new DataAccessException("Produk transaksi tidak ditemukan."));
+                products.put(header.productId(), product);
+            }
+            Admin admin = admins.get(header.adminId());
+            if (admin == null) {
+                admin = adminRepository.findById(connection, header.adminId())
+                        .orElseThrow(() -> new DataAccessException("Admin transaksi tidak ditemukan."));
+                admins.put(header.adminId(), admin);
+            }
+            StockTransaction transaction = new StockTransaction(header.id(), header.type(), product, admin, header.createdAt());
+            for (TransactionDetail detail : detailsByTx.getOrDefault(header.id(), List.of())) {
+                transaction.addDetail(detail);
+            }
+            transactions.add(transaction);
+        }
+        return transactions;
     }
+
+    private record HeaderRow(long id, long productId, long adminId, TransactionType type, LocalDateTime createdAt) { }
 
     private StockTransaction mapRow(Connection connection, ResultSet result) throws SQLException {
         FoodProduct product = productRepository.findById(connection, result.getLong("product_id"))

@@ -1,6 +1,6 @@
 # TESTING — Rencana & Hasil Pengujian FreshStock
 
-Status terakhir (4 Desember 2026): **21 skenario terverifikasi PASS lewat suite JUnit + integrasi MySQL** (`mvn -o test -Dfreshstock.integration=true`: **159 tes dijalankan — 159 lulus, 0 gagal, 0 error, 0 dilewati** pada JDK `26.0.2.1` target `--release 23` dan MySQL lokal `freshstock_pbo`), dan **2 skenario (`TC20`, `TC23`) masih `Belum diuji` secara manual end-to-end**. Seluruh tes integrasi DB memakai fixture terisolasi dengan verifikasi snapshot SHA-256 keenam tabel.
+Status terakhir (5 Desember 2026): **21 skenario terverifikasi PASS lewat suite JUnit + integrasi MySQL** (`mvn -o test -Dfreshstock.integration=true`: **160 tes dijalankan — 160 lulus, 0 gagal, 0 error, 0 dilewati** pada JDK `26.0.2.1` target `--release 23` dan MySQL lokal `freshstock_pbo`), dan **2 skenario (`TC20`, `TC23`) masih `Belum diuji` secara manual end-to-end**. Seluruh tes integrasi DB memakai fixture terisolasi dengan verifikasi snapshot SHA-256 keenam tabel.
 
 ## Skenario
 | ID | Skenario/input | Hasil yang diharapkan | Aktual/status |

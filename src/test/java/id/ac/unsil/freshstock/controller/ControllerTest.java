@@ -242,6 +242,16 @@ class ControllerTest {
         assertEquals(VALIDATION_ERROR, authentication.setupFirstAdmin("lain", secret).code());
     }
 
+    @Test void postCommitCloseFailureUsesDistinctMessageWithoutSuggestingRetry() {
+        login();
+        inventory.saleFailure = new DataAccessException("Close gagal", new java.sql.SQLException("close"), true);
+        assertTrue(stock.previewSale(1, 1).success());
+        var result = stock.sell(1, 1);
+        assertEquals(DATA_ERROR, result.code());
+        assertTrue(result.message().contains("sudah tersimpan"));
+        assertFalse(result.message().contains("coba kembali"));
+    }
+
     private void login() { assertTrue(authentication.login("admin", secret).success()); }
 
     private static void await(CountDownLatch latch) {
