@@ -203,8 +203,8 @@ Smart-Food-Expiraration-and-Inventory-Mangement-System-/
 
 | Nama | NPM | Peran |
 |---|---|---|
-| Muhammad Ihsan Farhan Maulana  | 257006111015 | GUI, Navigasi, Sesi, Controller, & Aset (`controller`, `view`, `resources`) |
-| Aulia Syakhira Raina Hakim  1 | 257006111021 | OOP, Validasi, FEFO, Diskon, Restock, & Kerugian (`model`, `exception`, `service`) |
+| Muhammad Ihsan Farhan Maulana | 257006111015 | GUI, Navigasi, Sesi, Controller, & Aset (`controller`, `view`, `resources`) |
+| Aulia Syakhira Raina Hakim | 257006111021 | OOP, Validasi, FEFO, Diskon, Restock, & Kerugian (`model`, `exception`, `service`) |
 | Muhammad Fathir Maulana | 257006111022 | Skema, Koneksi, Query, Transaksi, & Integrasi DB (`database`, `config`, `repository`) |
 
 ---
